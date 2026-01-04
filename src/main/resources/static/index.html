@@ -15,20 +15,17 @@
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: flex-start;
             padding: 20px;
         }
 
         .container {
             background: white;
-            padding: 40px;
+            padding: 30px 40px 40px;
             border-radius: 20px;
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-            max-width: 700px;
+            max-width: 95vw;
             width: 100%;
-            margin-top: 20px;
+            margin: 0 auto 40px;
         }
 
         h1 {
@@ -87,8 +84,6 @@
 
         .files-list {
             margin-top: 20px;
-            max-height: 400px;
-            overflow-y: auto;
         }
 
         .file-item {
@@ -97,8 +92,20 @@
             padding: 15px;
             background: #f5f5f5;
             border-radius: 10px;
-            margin-bottom: 10px;
             gap: 15px;
+        }
+
+        .file-item-container {
+            margin-bottom: 15px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .file-item-container .file-item {
+            border-radius: 0;
+            background: #f8f9fa;
         }
 
         .file-item:hover {
@@ -313,6 +320,177 @@
         .batch-apply button:hover {
             background: #5a6fd6;
         }
+
+        .summary-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            border: 2px solid #667eea;
+        }
+
+        .summary-container h3 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .summary-file {
+            margin-bottom: 25px;
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .summary-file-name {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 16px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            overflow-x: auto;
+            display: block;
+        }
+
+        .summary-table thead {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .summary-table th,
+        .summary-table td {
+            padding: 8px 6px;
+            text-align: right;
+            border: 1px solid #ddd;
+            white-space: nowrap;
+        }
+
+        .summary-table th:first-child,
+        .summary-table td:first-child {
+            text-align: left;
+        }
+
+        .summary-table th {
+            font-weight: 600;
+            font-size: 11px;
+        }
+
+        .summary-table tbody tr:nth-child(even) {
+            background: #f8f9fa;
+        }
+
+        .summary-table tbody tr:hover {
+            background: #e8f0ff;
+        }
+
+        .section-name {
+            font-weight: 600;
+            color: #333;
+            min-width: 150px;
+        }
+
+        .file-summary {
+            padding: 10px 15px;
+            background: #fff;
+            border-top: 1px solid #eee;
+            overflow-x: auto;
+        }
+
+        .file-summary.loading-summary {
+            text-align: center;
+            color: #888;
+            padding: 15px;
+        }
+
+        .file-summary.no-data {
+            text-align: center;
+            color: #999;
+            font-size: 13px;
+            padding: 10px;
+        }
+
+        .summary-table-inline {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        .summary-table-inline thead {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .summary-table-inline th,
+        .summary-table-inline td {
+            padding: 6px 5px;
+            text-align: right;
+            border: 1px solid #ddd;
+            white-space: nowrap;
+        }
+
+        .summary-table-inline th:first-child,
+        .summary-table-inline td:first-child {
+            text-align: left;
+        }
+
+        .summary-table-inline th {
+            font-weight: 600;
+            font-size: 10px;
+        }
+
+        .summary-table-inline tbody tr:nth-child(even) {
+            background: #f8f9fa;
+        }
+
+        .summary-table-inline tbody tr:hover {
+            background: #e8f0ff;
+        }
+
+        .editable-cell {
+            width: 65px;
+            padding: 3px 5px;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            font-size: 11px;
+            text-align: right;
+            background: #fff;
+            transition: all 0.2s ease;
+        }
+
+        .editable-cell:focus {
+            border-color: #667eea;
+            outline: none;
+            box-shadow: 0 0 4px rgba(102, 126, 234, 0.4);
+        }
+
+        .editable-cell.modified {
+            background: #fff9e6;
+            border-color: #ffc107;
+        }
+
+        .summary-hint {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 6px;
+            text-align: center;
+        }
+
+        .readonly-row {
+            background: #f0f0f0;
+        }
+
+        .readonly-cell {
+            color: #666;
+            font-style: italic;
+        }
     </style>
 </head>
 <body>
@@ -332,7 +510,7 @@
 
         <div id="filesContainer" style="display: none;">
             <div class="batch-apply">
-                <input type="number" id="batchValue" step="0.01" placeholder="Значение для всех">
+                <input type="number" id="batchValue" step="0.01" placeholder="Makstud sularaha для всех">
                 <button type="button" id="applyAllBtn">Применить ко всем</button>
             </div>
 
@@ -357,6 +535,11 @@
         </div>
 
         <div class="message" id="message"></div>
+
+        <div class="summary-container" id="summaryContainer" style="display: none;">
+            <h3>📊 Итоговые данные (Kokku:)</h3>
+            <div id="summaryContent"></div>
+        </div>
     </div>
 
     <script src="app.js"></script>

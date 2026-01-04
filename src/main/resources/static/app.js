@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const progressFill = document.getElementById('progressFill');
 
     let files = [];
+    let allSummaries = []; // Хранит итоговые данные по всем файлам
 
     // Drop zone events
     dropZone.addEventListener('click', () => fileInput.click());
@@ -42,16 +43,44 @@ document.addEventListener('DOMContentLoaded', function() {
             if (file.name.endsWith('.xls') || file.name.endsWith('.xlsx')) {
                 // Check if file already added
                 if (!files.find(f => f.file.name === file.name)) {
-                    files.push({
+                    const fileItem = {
                         file: file,
                         value: '',
-                        status: 'pending' // pending, processing, success, error
-                    });
+                        status: 'pending', // pending, processing, success, error
+                        summaryRows: [],   // Данные Kokku
+                        loading: true      // Загружаются данные preview
+                    };
+                    files.push(fileItem);
+                    
+                    // Загружаем preview данные
+                    loadPreviewData(fileItem, files.length - 1);
                 }
             }
         }
         renderFilesList();
         updateDropZone();
+    }
+
+    async function loadPreviewData(fileItem, index) {
+        try {
+            const formData = new FormData();
+            formData.append('file', fileItem.file);
+            
+            const response = await fetch('/api/excel/preview', {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                fileItem.summaryRows = data.summaryRows || [];
+            }
+        } catch (error) {
+            console.error('Error loading preview:', error);
+        }
+        
+        fileItem.loading = false;
+        renderFilesList();
     }
 
     function updateDropZone() {
@@ -67,32 +96,89 @@ document.addEventListener('DOMContentLoaded', function() {
     function renderFilesList() {
         filesList.innerHTML = '';
         
+        // Заголовки колонок для таблицы Kokku
+        const headers = ['Kogus', 'Allahindlus', 'Summa km-ta', '% KM', 'KM', 'Summa km-ga', 'Makstud sularaha', 'Makstud kaardiga', 'Kinkekaardid'];
+        
         files.forEach((item, index) => {
             const div = document.createElement('div');
-            div.className = 'file-item';
-            div.innerHTML = `
-                <span class="file-icon">📄</span>
-                <div class="file-info">
-                    <div class="file-name">${item.file.name}</div>
-                    <div class="file-size">${formatFileSize(item.file.size)}</div>
+            div.className = 'file-item-container';
+            
+            // Основная информация о файле
+            let html = `
+                <div class="file-item">
+                    <span class="file-icon">📄</span>
+                    <div class="file-info">
+                        <div class="file-name">${item.file.name}</div>
+                        <div class="file-size">${formatFileSize(item.file.size)}</div>
+                    </div>
+                    <span class="file-status" data-index="${index}">${getStatusIcon(item.status)}</span>
+                    <button type="button" class="file-remove" data-index="${index}">×</button>
                 </div>
-                <input type="number" 
-                       class="file-value-input" 
-                       step="0.01" 
-                       placeholder="Значение"
-                       value="${item.value}"
-                       data-index="${index}">
-                <span class="file-status" data-index="${index}">${getStatusIcon(item.status)}</span>
-                <button type="button" class="file-remove" data-index="${index}">×</button>
             `;
+            
+            // Таблица с данными Kokku (редактируемая)
+            if (item.loading) {
+                html += `<div class="file-summary loading-summary">⏳ Загрузка данных...</div>`;
+            } else if (item.summaryRows && item.summaryRows.length > 0) {
+                html += `<div class="file-summary">
+                    <div class="summary-hint">💡 Значения можно редактировать</div>
+                    <table class="summary-table-inline">
+                        <thead>
+                            <tr>
+                                <th>Секция</th>
+                                ${headers.map(h => `<th>${h}</th>`).join('')}
+                            </tr>
+                        </thead>
+                        <tbody>`;
+                
+                item.summaryRows.forEach((row, rowIdx) => {
+                    // Sissetulek не показываем
+                    if (row.sectionName === 'Sissetulek') {
+                        return;
+                    }
+                    
+                    // Tagastus - только для просмотра (не редактируется)
+                    if (row.sectionName === 'Tagastus') {
+                        html += `<tr class="readonly-row">
+                            <td class="section-name">${row.sectionName}</td>
+                            ${row.values.map(v => `<td class="readonly-cell">${formatNumber(v)}</td>`).join('')}
+                        </tr>`;
+                        return;
+                    }
+                    
+                    // Müügid (Tsekk) - редактируется
+                    html += `<tr>
+                        <td class="section-name">${row.sectionName}</td>
+                        ${row.values.map((v, colIdx) => 
+                            `<td><input type="number" step="0.01" class="editable-cell" 
+                                data-file="${index}" data-row="${rowIdx}" data-col="${colIdx}"
+                                value="${v || ''}"></td>`
+                        ).join('')}
+                    </tr>`;
+                });
+                
+                html += `</tbody></table></div>`;
+            } else {
+                html += `<div class="file-summary no-data">ℹ️ Нет данных Kokku</div>`;
+            }
+            
+            div.innerHTML = html;
             filesList.appendChild(div);
         });
 
-        // Add event listeners
-        document.querySelectorAll('.file-value-input').forEach(input => {
+        // Обработчик для редактируемых ячеек Kokku
+        document.querySelectorAll('.editable-cell').forEach(input => {
             input.addEventListener('change', (e) => {
-                const index = parseInt(e.target.dataset.index);
-                files[index].value = e.target.value;
+                const fileIdx = parseInt(e.target.dataset.file);
+                const rowIdx = parseInt(e.target.dataset.row);
+                const colIdx = parseInt(e.target.dataset.col);
+                const newValue = parseFloat(e.target.value) || 0;
+                
+                if (files[fileIdx] && files[fileIdx].summaryRows && files[fileIdx].summaryRows[rowIdx]) {
+                    files[fileIdx].summaryRows[rowIdx].values[colIdx] = newValue;
+                    e.target.classList.add('modified');
+                    console.log(`Updated file ${fileIdx}, row ${rowIdx}, col ${colIdx} to ${newValue}`);
+                }
             });
         });
 
@@ -123,12 +209,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // Apply value to all files
+    // Apply value to all files - Makstud sularaha (column 6)
     applyAllBtn.addEventListener('click', () => {
-        const value = batchValue.value;
-        if (value) {
+        const value = parseFloat(batchValue.value);
+        if (!isNaN(value)) {
             files.forEach((item, index) => {
-                item.value = value;
+                // Применяем к Müügid (Tsekk) -> Makstud sularaha (строка 0, колонка 6)
+                if (item.summaryRows && item.summaryRows[0] && item.summaryRows[0].values) {
+                    item.summaryRows[0].values[6] = value;
+                }
             });
             renderFilesList();
         }
@@ -137,17 +226,20 @@ document.addEventListener('DOMContentLoaded', function() {
     // Clear all files
     clearBtn.addEventListener('click', () => {
         files = [];
+        allSummaries = [];
         renderFilesList();
         updateDropZone();
         hideMessage();
+        const summaryContainer = document.getElementById('summaryContainer');
+        if (summaryContainer) summaryContainer.style.display = 'none';
     });
 
     // Process all files
     processBtn.addEventListener('click', async () => {
-        // Validate all files have values
-        const missingValues = files.filter(f => !f.value);
-        if (missingValues.length > 0) {
-            showMessage(`❌ Укажите значения для всех файлов (${missingValues.length} без значения)`, 'error');
+        // Validate all files have summaryRows loaded
+        const notLoaded = files.filter(f => !f.summaryRows || f.summaryRows.length === 0);
+        if (notLoaded.length > 0) {
+            showMessage(`❌ Дождитесь загрузки данных (${notLoaded.length} файлов загружаются)`, 'error');
             return;
         }
 
@@ -155,6 +247,9 @@ document.addEventListener('DOMContentLoaded', function() {
         loading.classList.add('visible');
         progressBar.classList.add('visible');
         hideMessage();
+        allSummaries = []; // Сброс итогов
+        const summaryContainer = document.getElementById('summaryContainer');
+        if (summaryContainer) summaryContainer.style.display = 'none';
 
         let processed = 0;
         let successful = 0;
@@ -168,7 +263,18 @@ document.addEventListener('DOMContentLoaded', function() {
             try {
                 const formData = new FormData();
                 formData.append('file', item.file);
-                formData.append('newValue', item.value);
+                
+                // Берём значение из Makstud sularaha (колонка 6) первой строки (Müügid (Tsekk))
+                let newValue = 0;
+                if (item.summaryRows && item.summaryRows.length > 0 && item.summaryRows[0].values) {
+                    newValue = item.summaryRows[0].values[6] || 0;
+                }
+                formData.append('newValue', newValue);
+                
+                // Отправляем отредактированные данные Kokku
+                if (item.summaryRows && item.summaryRows.length > 0) {
+                    formData.append('editedSummaryRows', JSON.stringify(item.summaryRows));
+                }
 
                 const response = await fetch('/api/excel/process', {
                     method: 'POST',
@@ -176,8 +282,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
 
                 if (response.ok) {
-                    const blob = await response.blob();
-                    downloadFile(blob, item.file.name);
+                    const data = await response.json();
+                    
+                    // Сохраняем итоговые строки
+                    if (data.summaryRows && data.summaryRows.length > 0) {
+                        allSummaries.push({
+                            fileName: item.file.name,
+                            summaryRows: data.summaryRows
+                        });
+                    }
+                    
+                    // Скачиваем файл из base64
+                    downloadFileFromBase64(data.fileData, data.fileName);
                     updateFileStatus(i, 'success');
                     successful++;
                 } else {
@@ -199,6 +315,11 @@ document.addEventListener('DOMContentLoaded', function() {
         loading.classList.remove('visible');
         processBtn.disabled = false;
 
+        // Показываем итоговые данные
+        if (allSummaries.length > 0) {
+            renderSummaryTable(allSummaries);
+        }
+
         if (failed === 0) {
             showMessage(`✅ Успешно обработано ${successful} файлов!`, 'success');
         } else {
@@ -206,11 +327,61 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    function downloadFile(blob, originalName) {
+    function renderSummaryTable(summaries) {
+        const summaryContainer = document.getElementById('summaryContainer');
+        const summaryContent = document.getElementById('summaryContent');
+        
+        if (!summaryContainer || !summaryContent) return;
+        
+        let html = '';
+        
+        // Заголовки колонок
+        const headers = ['Kogus', 'Allahindlus', 'Summa km-ta', '% KM', 'KM', 'Summa km-ga', 'Makstud sularaha', 'Makstud kaardiga', 'Kinkekaardid'];
+        
+        summaries.forEach(summary => {
+            html += `<div class="summary-file">
+                <div class="summary-file-name">📄 ${summary.fileName}</div>
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th>Секция</th>
+                            ${headers.map(h => `<th>${h}</th>`).join('')}
+                        </tr>
+                    </thead>
+                    <tbody>`;
+            
+            summary.summaryRows.forEach(row => {
+                html += `<tr>
+                    <td class="section-name">${row.sectionName}</td>
+                    ${row.values.map(v => `<td>${formatNumber(v)}</td>`).join('')}
+                </tr>`;
+            });
+            
+            html += `</tbody></table></div>`;
+        });
+        
+        summaryContent.innerHTML = html;
+        summaryContainer.style.display = 'block';
+    }
+
+    function formatNumber(num) {
+        if (num === 0) return '';
+        return num.toFixed(2).replace('.', ',');
+    }
+
+    function downloadFileFromBase64(base64Data, fileName) {
+        const byteCharacters = atob(base64Data);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+            byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = originalName.replace(/\.xlsx?$/, '_processed$&');
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         window.URL.revokeObjectURL(url);
